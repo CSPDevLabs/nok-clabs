@@ -27,6 +27,7 @@ or extra `dropped/**` paths.
 ```bash
 # Place your authorized SR-SIM 26.7 license at this ignored path (not committed):
 # nok-clabs/nok-cgnat/srsim-lic-26.7.txt
+# One file is shared by all SR-SIM CPM/IOM containers; keep this filename exact.
 
 make try-nok
 make try-nok-cgnat
