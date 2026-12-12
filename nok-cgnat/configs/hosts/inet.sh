@@ -3,6 +3,8 @@
 set -eu
 INET_IPV4="${INET_IPV4:-198.51.100.10/24}"
 INET_GW4="${INET_GW4:-198.51.100.1}"
+INET_IPV6="${INET_IPV6:-}"
+INET_GW6="${INET_GW6:-}"
 NAT_RETURN_PREFIX="${NAT_RETURN_PREFIX-203.0.113.0/24}"
 
 ip link set eth1 up || true
@@ -10,6 +12,15 @@ ip addr add "$INET_IPV4" dev eth1 || true
 ip route replace default via "$INET_GW4" || true
 if [ -n "$NAT_RETURN_PREFIX" ]; then
   ip route replace "$NAT_RETURN_PREFIX" via "$INET_GW4" || true
+fi
+if [ -n "$INET_IPV6" ] || [ -n "$INET_GW6" ]; then
+  if [ -z "$INET_IPV6" ] || [ -z "$INET_GW6" ]; then
+    echo "INET_IPV6 and INET_GW6 must be set together" >&2
+    exit 1
+  fi
+  ip link set eth2 up
+  ip -6 addr replace "$INET_IPV6" dev eth2
+  ip -6 route replace default via "$INET_GW6" dev eth2
 fi
 
 if command -v iperf3 >/dev/null 2>&1; then

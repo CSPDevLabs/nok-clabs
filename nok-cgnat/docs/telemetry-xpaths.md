@@ -1,6 +1,8 @@
 # CG-NAT telemetry XPaths (SR OS 26.7.R1)
 
-Operator catalog for **what** this recipe streams and **how**. Paths are the
+Operator catalog for **what** this recipe streams and **how**. The default SR-7+ISA profile
+collects MDA paths only. ESA variants are optional customer-hardware mappings, not part of the
+default subscriptions. Paths are the
 28-metric / selected-leaf set from the CG-NAT recipe analysis. Every leaf is
 present in the 26.7.R1 `/state` catalogue (2,535 candidate NAT-family paths).
 This recipe does **not** invent extra XPaths and does **not** subscribe
@@ -19,7 +21,7 @@ Notation:
 |--------|------------|
 | `NG` | `/state/isa/nat-group[id=*]` |
 | `NG1` | `/state/isa/nat-group[id=1]` (DS-Lite use-case in the three-group design) |
-| `DP` | `NG/mda[mda-id=*]` **or** `NG/esa[esa-id=*][vm=*]` (this lab uses ISA2-BB MDA `1/2`; both are subscribed) |
+| `DP` | `NG/mda[mda-id=*]` (default SR-7+ISA; ESA mapping is optional and not subscribed here) |
 | `RI` | `/state/router[router-name=*]` **or** `/state/service/vprn[service-name=*]` (this lab NATs in Base; both are subscribed) |
 
 gNMIc CRs: `nok-manifests/gnmic/subscriptions/`. Pipelines select `role: cgnat`.
@@ -36,8 +38,8 @@ The full selected leaf list is `docs/state-nat-leaves.txt`.
 | A1 | `nat_group_oper_state` | `NG/oper-state` |
 | A2 | `nat_group_degraded` | `NG/degraded` |
 | A3 | `nat_member_state` | `NG/member[id=*]/state` |
-| A4 | `nat_member_role` | `NG/mda[mda-id=*]/oper-state`, `NG/esa[esa-id=*][vm=*]/oper-state` |
-| A5 | `nat_member_hw_oper_state` | `/state/esa[esa-id=*]/vm[vm-id=*]/oper-state`, `/state/card[slot-number=*]/mda[mda-slot=*]/hardware-data/oper-state` |
+| A4 | `nat_member_role` | `NG/mda[mda-id=*]/oper-state` |
+| A5 | `nat_member_hw_oper_state` | `/state/card[slot-number=*]/mda[mda-slot=*]/hardware-data/oper-state` |
 
 ## B. Saturation (60 s; B2 and B9 watermark on-change + 4 min)
 
@@ -63,7 +65,7 @@ on the NAT group and the pool.
 |---|-------|------|
 | C1 | `nat_flow_created_total` | `DP/statistics/nat/flow/new-flow` |
 | C2 | `nat_flow_matched_total` | `DP/statistics/nat/flow/found-flow` |
-| C3 | `nat_dslite_forwarded_total` | `NG1/{mda[mda-id=*],esa[esa-id=*][vm=*]}/statistics/nat/dslite/forward` |
+| C3 | `nat_dslite_forwarded_total` | `NG1/mda[mda-id=*]/statistics/nat/dslite/forward` |
 
 C3 is scoped to NAT group 1, the DS-Lite group. The shared C1/C2 counters remain
 group-wide.
@@ -86,13 +88,13 @@ policy misses are configuration.
 
 | # | Alias | Path |
 |---|-------|------|
-| E1 | `nat_fragment_dropped_total{reason}` | `NG1/{mda[mda-id=*],esa[esa-id=*][vm=*]}/statistics/nat/dropped/fragments/{fragment-list-cleanup-in-progress,fragment-list-expired,reassembly-failed,too-many-fragment-buffers,too-many-fragment-holes,too-many-fragment-lists-for-flow,too-many-fragmented-packets,too-many-fragments-per-packet}` |
-| E2 | `nat_mtu_exceeded_total` | `NG1/{mda[mda-id=*],esa[esa-id=*][vm=*]}/statistics/nat/dropped/general/mtu-exceeded` |
-| E3 | `nat_fragment_buffers{direction,value,max}` | `NG1/{mda[mda-id=*],esa[esa-id=*][vm=*]}/resources/fragment-bufs/{upstream,downstream}/{value,max}` |
+| E1 | `nat_fragment_dropped_total{reason}` | `NG1/mda[mda-id=*]/statistics/nat/dropped/fragments/{fragment-list-cleanup-in-progress,fragment-list-expired,reassembly-failed,too-many-fragment-buffers,too-many-fragment-holes,too-many-fragment-lists-for-flow,too-many-fragmented-packets,too-many-fragments-per-packet}` |
+| E2 | `nat_mtu_exceeded_total` | `NG1/mda[mda-id=*]/statistics/nat/dropped/general/mtu-exceeded` |
+| E3 | `nat_fragment_buffers{direction,value,max}` | `NG1/mda[mda-id=*]/resources/fragment-bufs/{upstream,downstream}/{value,max}` |
 
-E1-E3 are DS-Lite softwire metrics and are scoped to NAT group 1. The eight E1
-reasons are subscribed for both the MDA and ESA datapath variants; only the
-configured datapath type is expected to return series.
+E1-E3 are DS-Lite softwire metrics and are scoped to NAT group 1. The default
+subscription uses the MDA variant. An ESA-enabled customer profile may substitute
+`esa[esa-id=*][vm=*]` after verifying that hardware and its SR OS state leaves.
 
 ## F. Redundancy
 
@@ -133,7 +135,7 @@ booleans export as 0/1.
 | Leaf | Mapping |
 |------|---------|
 | `nat-group/oper-state` | unknown 1, up 2, down 3, transition 4 |
-| `nat-group/{mda,esa}/oper-state` | unavail 0, primary 1, backup 2, busy 3 |
+| `nat-group/mda/oper-state` | unavail 0, primary 1, backup 2, busy 3 |
 | `nat-group/member/state` | inactive 1, active 2, needs-reset 3, resetting 4, … active-bypass 10 |
 | ICR `inter-chassis/state` | disabled 0, initial-wait-for-peer 2, wait-for-peer 3, peer-timed-out 4, active 5, standby 6, cleaning-up 7 |
 | member ICR `state` | disabled 0, waiting-selection 1, cleaning-up 2, negotiating 3, active 4, standby 5 |

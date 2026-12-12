@@ -8,6 +8,6 @@ metadata:
 spec:
   paths:
     - /state/isa/nat-group[id=*]/oper-state
-  mode: POLL
+  mode: STREAM/SAMPLE
   encoding: JSON
-  sampleInterval: 60s
+  sampleInterval: 240s

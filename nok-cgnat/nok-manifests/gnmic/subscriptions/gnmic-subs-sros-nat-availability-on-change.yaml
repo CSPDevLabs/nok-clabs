@@ -11,8 +11,6 @@ spec:
     - /state/isa/nat-group[id=*]/degraded
     - /state/isa/nat-group[id=*]/member[id=*]/state
     - /state/isa/nat-group[id=*]/mda[mda-id=*]/oper-state
-    - /state/isa/nat-group[id=*]/esa[esa-id=*][vm=*]/oper-state
-    - /state/esa[esa-id=*]/vm[vm-id=*]/oper-state
     - /state/card[slot-number=*]/mda[mda-slot=*]/hardware-data/oper-state
     - /state/isa/nat-group[id=*]/member[id=*]/high-session-usage
     - /state/isa/nat-group[id=*]/redundancy/inter-chassis/state

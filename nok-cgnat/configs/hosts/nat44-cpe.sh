@@ -17,6 +17,7 @@ LAN4_CPE="${LAN4_CPE:-192.168.1.1/24}"
 LAN4_CLIENT="${LAN4_CLIENT:-192.168.1.50/24}"
 LAN4_PREFIX="${LAN4_PREFIX:-192.168.1.0/24}"
 SERVER4="${SERVER4:-192.0.2.2}"
+SERVER6="${SERVER6:-}"
 START_TRAFFIC="${START_TRAFFIC:-yes}"
 REVERSE_TCP_PORT="${REVERSE_TCP_PORT:-$((TCP_PORT + 1000))}"
 REVERSE_UDP_PORT="${REVERSE_UDP_PORT:-$((UDP_PORT + 1000))}"
@@ -76,4 +77,15 @@ if [ "$START_TRAFFIC" = yes ]; then
     -t 86400 --forceflush >/tmp/nat44-tcp.log 2>&1 &
   ip netns exec "$LAN_NS" iperf3 -c "$SERVER4" -p "$REVERSE_TCP_PORT" -b 7.2k -l 100 -N \
     -R -t 86400 --forceflush >/tmp/nat44-tcp-reverse.log 2>&1 &
+  if [ -n "$SERVER6" ]; then
+    ip netns exec "$LAN_NS" ping -6 -i 0.5 -s 100 "$SERVER6" >/tmp/nat44-ping6.log 2>&1 &
+    ip netns exec "$LAN_NS" iperf3 -c "$SERVER6" -p "$UDP_PORT" -u -b 7.2k -l 100 \
+      -t 86400 --forceflush >/tmp/nat44-udp6.log 2>&1 &
+    ip netns exec "$LAN_NS" iperf3 -c "$SERVER6" -p "$REVERSE_UDP_PORT" -u -b 7.2k -l 100 \
+      -R -t 86400 --forceflush >/tmp/nat44-udp6-reverse.log 2>&1 &
+    ip netns exec "$LAN_NS" iperf3 -c "$SERVER6" -p "$TCP_PORT" -b 7.2k -l 100 -N \
+      -t 86400 --forceflush >/tmp/nat44-tcp6.log 2>&1 &
+    ip netns exec "$LAN_NS" iperf3 -c "$SERVER6" -p "$REVERSE_TCP_PORT" -b 7.2k -l 100 -N \
+      -R -t 86400 --forceflush >/tmp/nat44-tcp6-reverse.log 2>&1 &
+  fi
 fi

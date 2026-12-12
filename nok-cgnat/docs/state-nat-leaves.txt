@@ -1,6 +1,7 @@
 # Selected CG-NAT gNMI leaves (SR OS 26.7.R1)
-# 28 metrics from the recipe analysis. DP leaves are listed for both
-# ISA MDA and ESA-VM. B9 is listed for Base router and VPRN.
+# 28 metric definitions from the recipe analysis. DP leaves include the
+# default ISA MDA paths and optional ESA-VM reference paths. Only MDA paths
+# are in the default SR-7+ISA subscriptions. B9 lists Base and VPRN variants.
 # Do not subscribe per-subscriber or per-port-block paths.
 /state/isa/nat-group[id=*]/oper-state
 /state/isa/nat-group[id=*]/degraded

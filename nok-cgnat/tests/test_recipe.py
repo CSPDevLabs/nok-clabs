@@ -75,6 +75,29 @@ class CgnatRecipeTests(unittest.TestCase):
             self.assertTrue(any("state_isa_nat_group_mda_" in expr for expr in hardware_queries), name)
             self.assertFalse(any("state_isa_nat_group_esa_" in expr for expr in expressions), name)
 
+    def test_default_gnmic_subscriptions_are_mda_only(self):
+        subscriptions = RECIPE / "nok-manifests/gnmic/subscriptions"
+        names = (
+            "gnmic-subs-sros-nat-availability-on-change.yaml",
+            "gnmic-subs-sros-nat-saturation-sample.yaml",
+            "gnmic-subs-sros-nat-datapath-sample.yaml",
+        )
+        paths = []
+        for name in names:
+            subscription = yaml.safe_load((subscriptions / name).read_text())
+            paths.extend(subscription["spec"]["paths"])
+        self.assertTrue(any("/mda[mda-id=*]/" in path for path in paths))
+        self.assertTrue(any("/state/card[slot-number=*]/mda[mda-slot=*]/" in path for path in paths))
+        self.assertFalse(any("/esa[" in path or "/state/esa[" in path for path in paths))
+
+    def test_availability_refresh_uses_supported_sample_mode(self):
+        subscription = yaml.safe_load((
+            RECIPE / "nok-manifests/gnmic/subscriptions/gnmic-subs-sros-nat-availability-refresh.yaml"
+        ).read_text())
+        self.assertEqual(subscription["spec"]["mode"], "STREAM/SAMPLE")
+        self.assertEqual(subscription["spec"]["sampleInterval"], "240s")
+        self.assertEqual(subscription["spec"]["paths"], ["/state/isa/nat-group[id=*]/oper-state"])
+
     def test_dashboard_resources_refresh_cached_content(self):
         resources = RECIPE / "nok-manifests/grafana/dashboards"
         for name in ("cgnat-isa-and-icr.yaml", "cgnat-pools-and-dslite.yaml"):
@@ -89,6 +112,8 @@ class CgnatRecipeTests(unittest.TestCase):
         self.assertIn('"$REVERSE_PORT" -b 4k -l 100 -t 86400 -R', lan)
         self.assertNotIn("--bidir", lan)
         self.assertIn("for port in 5204 5205 5206", internet)
+        self.assertIn('ip -6 addr replace "$INET_IPV6" dev eth2', internet)
+        self.assertIn('ip -6 route replace default via "$INET_GW6" dev eth2', internet)
 
     def test_nat444_topology_is_isolated_and_has_two_customer_translations(self):
         topology = yaml.safe_load((RECIPE / "topo-nat444.yaml").read_text())
@@ -129,6 +154,12 @@ class CgnatRecipeTests(unittest.TestCase):
         self.assertEqual(nodes["nat-1"]["env"]["NOKIA_SROS_CARD"], "iom4-e")
         self.assertEqual(nodes["nat-1"]["env"]["NOKIA_SROS_MDA_1"], "me6-10gb-sfp+")
         self.assertEqual(nodes["nat-1"]["env"]["NOKIA_SROS_MDA_2"], "isa2-bb")
+        self.assertIn(
+            {"endpoints": ["nat-1:e1-1-3", "inet:eth2"]},
+            topology["topology"]["links"],
+        )
+        self.assertEqual(nodes["inet"]["env"]["INET_IPV6"], "2001:db8:700:2::2/64")
+        self.assertEqual(nodes["cpe1"]["env"]["SERVER6"], "2001:db8:700:2::2")
         self.assertEqual(nodes["cpe1"]["env"]["WAN4"], "100.64.1.10/24")
         self.assertEqual(nodes["cpe2"]["env"]["WAN4"], "100.64.1.11/24")
         config = (RECIPE / nodes["nat-a"]["startup-config"]).read_text()
@@ -136,6 +167,9 @@ class CgnatRecipeTests(unittest.TestCase):
         for required in (
             "card-type iom4-e", "sfm-type m-sfm6-7/12", "mda-type isa2-bb",
             "mda 1/2 { }", "port 1/1/1", "sap 1/1/2",
+            "port 1/1/3", "2001:db8:700:1::1", "2001:db8:700:2::1",
+            "route 2001:db8:700:10::/64", "route 2001:db8:700:11::/64",
+            "next-hop 2001:db8:700:1::10", "next-hop 2001:db8:700:1::11",
         ):
             self.assertIn(required, config)
 
@@ -236,6 +270,52 @@ class Nat444RuntimeTests(unittest.TestCase):
                         self.assertGreater(summary.get("bytes", 0), 0)
                         if protocol == "udp":
                             self.assertEqual(summary.get("lost_packets", 0), 0)
+
+    @unittest.skipUnless(
+        os.environ.get("NOK_NAT444_LAB") == "sros-nat444-sr7",
+        "Requires the SR7 native IPv6 test link",
+    )
+    def test_both_customers_pass_native_ipv6_without_nat(self):
+        server = "2001:db8:700:2::2"
+        captures = []
+        try:
+            for customer, client_ipv6, cpe_ipv6, tcp_port, udp_port in (
+                ("cpe1", "2001:db8:700:10::50", "2001:db8:700:10::1", 5203, 5303),
+                ("cpe2", "2001:db8:700:11::50", "2001:db8:700:11::1", 5204, 5304),
+            ):
+                with self.subTest(customer=customer):
+                    self.docker("inet", "ping", "-6", "-c", "1", "-W", "3", cpe_ipv6)
+                    capture = subprocess.Popen(
+                        ["docker", "exec", self.container_name("inet"), "timeout", "12",
+                         "tcpdump", "-nn", "-i", "eth2", "-c", "1",
+                         f"ip6 and icmp6 and src host {client_ipv6} and dst host {server}"],
+                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                    )
+                    captures.append((capture, client_ipv6))
+                    self.docker(customer, "ip", "netns", "exec", "customer", "ping", "-6", "-c", "3", "-W", "2", server)
+                    output, error = capture.communicate(timeout=15)
+                    self.assertEqual(capture.returncode, 0, error)
+                    self.assertIn(f"{client_ipv6} > {server}", output)
+                    for protocol, port in (("tcp", tcp_port), ("udp", udp_port)):
+                        for reverse in (False, True):
+                            options = ["-u", "-b", "8k", "-l", "100"] if protocol == "udp" else []
+                            if reverse:
+                                options.append("-R")
+                            output = self.docker(
+                                customer, "ip", "netns", "exec", "customer", "iperf3",
+                                "-c", server, "-p", str(port), "-t", "3", "-J", *options,
+                            )
+                            result = json.loads(output)
+                            self.assertNotIn("error", result)
+                            summary = result["end"].get("sum_received", result["end"].get("sum", {}))
+                            self.assertGreater(summary.get("bytes", 0), 0)
+                            if protocol == "udp":
+                                self.assertEqual(summary.get("lost_packets", 0), 0)
+        finally:
+            for capture, _ in captures:
+                if capture.poll() is None:
+                    capture.kill()
+                    capture.communicate(timeout=5)
 
     def test_packet_captures_show_both_nat_stages(self):
         captures = []
