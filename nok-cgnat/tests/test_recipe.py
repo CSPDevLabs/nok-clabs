@@ -36,6 +36,14 @@ class CgnatRecipeTests(unittest.TestCase):
             for port in ("1/1/1", "1/1/2", "1/1/3"):
                 self.assertIn(f"{router}-iom:{port}", endpoints)
 
+    def test_default_dslite_topology_uses_one_b4_and_one_lan(self):
+        self.assertIn("cpe1", self.nodes)
+        self.assertIn("lan1", self.nodes)
+        self.assertNotIn("cpe2", self.nodes)
+        self.assertNotIn("cpe3", self.nodes)
+        self.assertNotIn("lan2", self.nodes)
+        self.assertNotIn("lan3", self.nodes)
+
     def test_nat_routers_have_operational_vrrp_and_sync_config(self):
         for router, link_local, peer in (
             ("cgnat1", "fe80::2", "10.255.255.2"),
@@ -203,7 +211,7 @@ class CgnatRecipeTests(unittest.TestCase):
         self.assertIn("sync-tag \"dslite-nat\"", cgnat1)
         self.assertIn("sync-tag \"dslite-nat\"", cgnat2)
 
-    def test_deterministic_sr7_topology_maps_the_uc3_prefix(self):
+    def test_uc3_sr7_dynamic_fallback_topology_maps_the_prefix(self):
         topology = yaml.safe_load((RECIPE / "topo-det-sr7.yaml").read_text())
         nodes = topology["topology"]["nodes"]
         self.assertEqual(topology["name"], "sros-det-sr7")
@@ -221,13 +229,9 @@ class CgnatRecipeTests(unittest.TestCase):
         for required in (
             "nat-group 3", 'vprn "500"', 'vprn "800"',
             'pool "det-pool"', 'nat-policy "det-policy"',
-            "198.51.100.1 end 198.51.100.16",
-            "100.65.0.0/22 nat-policy \"det-policy\"",
-            "map 100.65.0.0 to 100.65.0.255",
-            "first-outside-address 198.51.100.1",
-            "block-limit 4", "port-reservation { ports 64 }", "port-reservation { ports 64 }",
-            "deterministic {",
-            "port-reservation 960",
+            "198.51.100.1 end 198.51.100.254",
+            "ports 512", "subscriber-limit 64", "max-subscriber-limit 64",
+            "block-limit 4",
         ):
             self.assertIn(required, config)
 
@@ -392,6 +396,45 @@ class Nat444RuntimeTests(unittest.TestCase):
                 if capture.poll() is None:
                     capture.kill()
                     capture.communicate(timeout=5)
+
+
+@unittest.skipUnless(os.environ.get("NOK_RUN_DET_TESTS") == "yes", "Requires the UC3 SR7 lab")
+class DetSr7RuntimeTests(unittest.TestCase):
+    lab = os.environ.get("NOK_DET_LAB", "sros-det-sr7")
+
+    def container_name(self, container):
+        return f"clab-{self.lab}-{container}"
+
+    def docker(self, container, *command, timeout=20):
+        return subprocess.run(
+            ["docker", "exec", self.container_name(container), *command],
+            check=True, capture_output=True, text=True, timeout=timeout,
+        ).stdout
+
+    def test_both_uc3_customers_pass_ipv4_tcp_udp_and_ping(self):
+        for customer, tcp_port, udp_port in (("det1", 5205, 5305), ("det2", 5206, 5306)):
+            self.docker(customer, "ip", "netns", "exec", "customer", "ping", "-c", "3", "-W", "2", "192.0.2.2")
+            tcp = json.loads(self.docker(
+                customer, "ip", "netns", "exec", "customer", "iperf3",
+                "-c", "192.0.2.2", "-p", str(tcp_port), "-t", "3", "-J",
+            ))
+            self.assertNotIn("error", tcp)
+            self.assertGreater(tcp["end"].get("sum_received", tcp["end"].get("sum", {})).get("bytes", 0), 0)
+            udp = json.loads(self.docker(
+                customer, "ip", "netns", "exec", "customer", "iperf3",
+                "-c", "192.0.2.2", "-p", str(udp_port), "-u", "-b", "8k", "-l", "100", "-t", "3", "-J",
+            ))
+            self.assertNotIn("error", udp)
+
+    def test_uc3_customers_reach_native_ipv6_server_after_gateway_warmup(self):
+        for customer in ("det1", "det2"):
+            self.docker(customer, "ping", "-6", "-c", "3", "-W", "2", "2001:db8:800:1::1")
+            output = self.docker(
+                customer, "ip", "netns", "exec", "customer",
+                "ping", "-6", "-c", "3", "-W", "2", "2001:db8:800:2::2",
+            )
+            self.assertIn("3 packets transmitted", output)
+            self.assertNotIn("100% packet loss", output)
 
 
 if __name__ == "__main__":

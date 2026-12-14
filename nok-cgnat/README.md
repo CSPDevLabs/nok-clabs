@@ -12,11 +12,14 @@ clients. Native IPv6, the redundant pair, and the complete multi-use-case
 three-group topology remain open. The default `topo.yaml` remains the DS-Lite
 pair.
 
+The default DS-Lite topology uses one B4/CPE and one LAN host. NAT444 and
+deterministic NAT44 isolated fixtures use their own client counts.
+
 Coverage:
 
 | Area | Where |
 |------|--------|
-| Containerlab | `topo.yaml` — 11 logical nodes / 13 containers, including two IOM components |
+| Containerlab | `topo.yaml` — 7 logical nodes / 9 containers, including two IOM components and one DS-Lite B4 |
 | Telemetry XPaths (what / how) | `docs/telemetry-xpaths.md` and `nok-manifests/gnmic/subscriptions/` |
 | Logs + XPath correlation | `docs/log-events.md` and Grafana **CG-NAT logs and XPath correlation** |
 | SROS configuration | `configs/ne/` (MD-CLI: DS-Lite AFTR + SICR) |

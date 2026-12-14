@@ -54,22 +54,6 @@ configure {
         admin-state enable
         ethernet { mode access encap-type null }
     }
-    port 1/1/c4 {
-        admin-state enable
-        connector { breakout c1-100g }
-    }
-    port 1/1/c4/1 {
-        admin-state enable
-        ethernet { mode access encap-type null }
-    }
-    port 1/1/c5 {
-        admin-state enable
-        connector { breakout c1-100g }
-    }
-    port 1/1/c5/1 {
-        admin-state enable
-        ethernet { mode access encap-type null }
-    }
     router "Base" {
         interface "system" {
             admin-state enable
@@ -89,8 +73,6 @@ configure {
             sap 1/1/c1/1 { }
             sap 1/1/c2/1 { }
             sap 1/1/c3/1 { }
-            sap 1/1/c4/1 { }
-            sap 1/1/c5/1 { }
         }
     }
     system {

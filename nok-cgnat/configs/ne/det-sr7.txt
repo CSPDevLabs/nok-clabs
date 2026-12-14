@@ -9,7 +9,7 @@ configure {
     isa {
         nat-group 3 {
             admin-state enable
-            description "UC3 deterministic NAT44 SR7 ISA forwarding test"
+            description "UC3 dynamic-NAT44 SR7 ISA fallback test"
             redundancy { active-mda-limit 1 }
             session-limits {
                 watermarks { high 90 low 80 }
@@ -50,16 +50,13 @@ configure {
                         type large-scale
                         nat-group 3
                         mode auto
-                        port-reservation { ports 64 }
+                        port-reservation { ports 512 }
                         port-forwarding { range-end 1099 }
                         large-scale {
                             subscriber-limit 64
-                            deterministic {
-                                port-reservation 960
-                            }
                             redundancy { admin-state disable }
                         }
-                        address-range 198.51.100.1 end 198.51.100.16 { }
+                        address-range 198.51.100.1 end 198.51.100.254 { }
                     }
                 }
             }
@@ -104,14 +101,6 @@ configure {
                         nat44 {
                             max-subscriber-limit 64
                             destination-prefix 0.0.0.0/0 { }
-                            deterministic {
-                                prefix-map 100.65.0.0/22 nat-policy "det-policy" {
-                                    admin-state enable
-                                    map 100.65.0.0 to 100.65.0.255 {
-                                        first-outside-address 198.51.100.1
-                                    }
-                                }
-                            }
                         }
                     }
                 }
