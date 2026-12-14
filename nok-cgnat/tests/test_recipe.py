@@ -133,6 +133,7 @@ class CgnatRecipeTests(unittest.TestCase):
         self.assertNotIn("--bidir", cpe)
         self.assertIn("REVERSE_TCP_PORT", cpe)
         self.assertIn("REVERSE_UDP_PORT", cpe)
+        self.assertIn('ping -6 -c 1 -W 2 "$WAN_GW6"', cpe)
         image = (RECIPE / "configs/hosts/Dockerfile.nat44").read_text()
         self.assertIn("apk add --no-cache iptables ip6tables", image)
 
@@ -186,6 +187,49 @@ class CgnatRecipeTests(unittest.TestCase):
         ):
             self.assertIn(required, config)
         self.assertNotIn("route 0.0.0.0/0", config)
+
+    def test_dslite_pair_has_matching_aftr_policies_and_sicr_preference(self):
+        cgnat1 = (RECIPE / "configs/ne/cgnat1.txt").read_text()
+        cgnat2 = (RECIPE / "configs/ne/cgnat2.txt").read_text()
+        for config in (cgnat1, cgnat2):
+            self.assertEqual(config.count("{"), config.count("}"))
+            self.assertIn("nat-group 1", config)
+            self.assertIn('nat-policy "dslite-policy"', config)
+            self.assertIn('pool "dslite-pool"', config)
+            self.assertIn("subscriber-prefix-length 128", config)
+            self.assertIn("2001:db8:1::1", config)
+        self.assertIn("preferred true", cgnat1)
+        self.assertIn("preferred false", cgnat2)
+        self.assertIn("sync-tag \"dslite-nat\"", cgnat1)
+        self.assertIn("sync-tag \"dslite-nat\"", cgnat2)
+
+    def test_deterministic_sr7_topology_maps_the_uc3_prefix(self):
+        topology = yaml.safe_load((RECIPE / "topo-det-sr7.yaml").read_text())
+        nodes = topology["topology"]["nodes"]
+        self.assertEqual(topology["name"], "sros-det-sr7")
+        self.assertEqual(topology["mgmt"]["ipv4-subnet"], "172.21.42.0/24")
+        self.assertEqual(nodes["nat-a"]["type"], "SR-7")
+        self.assertEqual(nodes["nat-b"]["network-mode"], "container:nat-a")
+        self.assertEqual(nodes["nat-1"]["env"]["NOKIA_SROS_MDA_2"], "isa2-bb")
+        self.assertEqual(nodes["det1"]["env"]["WAN4"], "100.65.0.10/22")
+        self.assertEqual(nodes["det2"]["env"]["WAN4"], "100.65.0.11/22")
+        self.assertEqual(nodes["det1"]["env"]["TCP_PORT"], "5205")
+        self.assertEqual(nodes["det2"]["env"]["TCP_PORT"], "5206")
+
+        config = (RECIPE / nodes["nat-a"]["startup-config"]).read_text()
+        self.assertEqual(config.count("{"), config.count("}"))
+        for required in (
+            "nat-group 3", 'vprn "500"', 'vprn "800"',
+            'pool "det-pool"', 'nat-policy "det-policy"',
+            "198.51.100.1 end 198.51.100.16",
+            "100.65.0.0/22 nat-policy \"det-policy\"",
+            "map 100.65.0.0 to 100.65.0.255",
+            "first-outside-address 198.51.100.1",
+            "block-limit 4", "port-reservation { ports 64 }", "port-reservation { ports 64 }",
+            "deterministic {",
+            "port-reservation 960",
+        ):
+            self.assertIn(required, config)
 
     def test_nat444_metrics_target_and_pipeline_collect_datapath(self):
         target = yaml.safe_load((RECIPE / "nat444/network-device-target.yaml").read_text())
@@ -284,6 +328,7 @@ class Nat444RuntimeTests(unittest.TestCase):
                 ("cpe2", "2001:db8:700:11::50", "2001:db8:700:11::1", 5204, 5304),
             ):
                 with self.subTest(customer=customer):
+                    self.docker(customer, "ping", "-6", "-c", "3", "-W", "2", "2001:db8:700:1::1")
                     self.docker("inet", "ping", "-6", "-c", "1", "-W", "3", cpe_ipv6)
                     capture = subprocess.Popen(
                         ["docker", "exec", self.container_name("inet"), "timeout", "12",

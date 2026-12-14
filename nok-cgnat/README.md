@@ -6,7 +6,11 @@ The SR7 + ISA NAT444 lab is available in `topo-nat444-sr7.yaml`: two
 overlapping customer LANs, CPE-side NAT44, provider NAT group 2, inside VPRN
 700, and outside VPRN 500. The earlier SR-1e proof remains in
 `topo-nat444.yaml`. See [NAT444 deployment and tests](docs/nat444.md).
-Native IPv6, the redundant pair, and the complete multi-use-case design remain open.
+The deterministic UC3 SR7 + ISA fixture is available in `topo-det-sr7.yaml`;
+it covers NAT group 3, VPRN 800, the `/22` prefix map, and two deterministic
+clients. Native IPv6, the redundant pair, and the complete multi-use-case
+three-group topology remain open. The default `topo.yaml` remains the DS-Lite
+pair.
 
 Coverage:
 

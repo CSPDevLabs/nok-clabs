@@ -29,6 +29,7 @@ ip addr add "$WAN4" dev eth1
 ip -6 addr add "$WAN6" dev eth1
 ip route replace default via "$WAN_GW4" dev eth1
 ip -6 route replace default via "$WAN_GW6" dev eth1
+ping -6 -c 1 -W 2 "$WAN_GW6" >/dev/null 2>&1 || true
 
 sysctl -w net.ipv4.ip_forward=1 >/dev/null
 sysctl -w net.ipv6.conf.all.forwarding=1 >/dev/null
