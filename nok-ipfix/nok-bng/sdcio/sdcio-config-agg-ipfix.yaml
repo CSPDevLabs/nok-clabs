@@ -1,0 +1,58 @@
+apiVersion: config.sdcio.dev/v1alpha1
+kind: Config
+metadata:
+  name: ipfix-cflowd-sros-agg
+  namespace: nok-bng
+  labels:
+    config.sdcio.dev/targetName: clab-sros-bngt-agg
+    config.sdcio.dev/targetNamespace: nok-bng
+spec:
+  priority: 10
+  revertive: false
+  config:
+    # Enable cflowd and configure the IPFIX collector.
+    - path: /configure/cflowd
+      value:
+        admin-state: enable
+        export-mode: automatic
+        sample-profile:
+          profile-id: 1
+          sample-rate: 1
+          slice-selection: standard
+        collector:
+          ip-address: 172.18.0.104
+          port: 4739
+          admin-state: enable
+          router-instance: management
+          template-set: l2-ip
+          version: 10
+
+    # Configure IPFIX ingress sampling on the EVPN-USER-DATA-10001 VPLS SAP.
+    - path: /configure/service
+      value:
+        vpls:
+          service-name: EVPN-USER-DATA-10001
+          sap:
+            - sap-id: 1/1/c1/1:101
+              cflowd: true
+
+    # Configure IPFIX sampling on Base router BNG1 and BNG2 interfaces.
+    - path: /configure/router
+      value:
+        router-name: Base
+        interface:
+          - interface-name: BNG1
+            cflowd-parameters:
+              sampling:
+                sampling-type: unicast
+                type: interface
+                direction: both
+                sample-profile: 1
+
+          - interface-name: BNG2
+            cflowd-parameters:
+              sampling:
+                sampling-type: unicast
+                type: interface
+                direction: both
+                sample-profile: 1
