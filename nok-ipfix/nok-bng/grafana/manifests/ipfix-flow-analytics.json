@@ -962,16 +962,83 @@
         },
         "columnFilter": true
       }
+    },
+    {
+      "id": 13,
+      "title": "Recent Flow L2 VPLS Records",
+      "type": "table",
+      "datasource": {
+        "type": "postgres",
+        "uid": "DS_IPFIX_POSTGRES"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 24,
+        "h": 10
+      },
+      "pluginVersion": "12.3.3",
+      "targets": [
+        {
+          "refId": "A",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT\n    created_at AS \"Time\",\n    cluster_id AS \"cluster_id\",\n    device AS \"device\",\n    raw_data->>'src_addr' AS \"src_addr\",\n    raw_data->>'dst_addr' AS \"dst_addr\",\n    raw_data->>'proto' AS \"proto\",\n    raw_data->>'etype' AS \"etype\",\n    raw_data->>'src_mac' AS \"src_mac\",\n    raw_data->>'dst_mac' AS \"dst_mac\"\nFROM public.ipfix_flows\nWHERE $__timeFilter(created_at)\n  AND cluster_id ~ '${cluster:regex}'\n  AND device ~ '${device:regex}'\n  AND raw_data->>'proto' = 'HOPOPT'\nORDER BY created_at DESC\nLIMIT 1000;"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "inspect": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Time",
+            "desc": true
+          }
+        ],
+        "footer": {
+          "show": false,
+          "countRows": false,
+          "fields": "",
+          "reducer": [
+            "sum"
+          ]
+        },
+        "columnFilter": true
+      }
     }
+
   ],
   "preload": false,
   "refresh": "1m",
   "schemaVersion": 42,
   "tags": [
     "IPFIX",
-    "Cflowd",
-    "BNG",
-    "NetOpsKube"
+    "Cflowd"
   ],
   "templating": {
     "list": [
